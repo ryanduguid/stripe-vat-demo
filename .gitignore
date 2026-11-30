@@ -5,3 +5,6 @@ venv/
 .env
 *.local
 .DS_Store
+.coverage
+.coverage.*
+coverage.lcov
