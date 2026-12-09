@@ -8,7 +8,7 @@ The flow:
     Stripe sales -> OA MCP (start -> get_skill) -> place-of-supply check -> verdict
 
 Live: set OA_MCP_TOKEN (+ STRIPE_API_KEY, a test key works) to pull real
-Checkout Sessions and verified rules instead of the bundled samples.
+Checkout Sessions and live MCP rules instead of the bundled samples.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ import sys
 
 import stripe_client
 import vat_check
-from oa_client import OAClient
+from oa_client import OAClient, format_trust
 
 STATUS = {"ok": "✅", "warn": "⚠️ ", "info": "ℹ️ "}
 
@@ -36,7 +36,7 @@ def run(source: str, oa: OAClient) -> None:
         skill = oa.get_skill(slug) if slug else {}
 
         v = vat_check.check(f, skill)
-        trust = f"tier {v.get('tier')}" + (f", signed off by {v['verifier']}" if v.get("verifier") else "")
+        trust = format_trust(v, live=oa.live)
         print(f"    OpenAccountants → {v.get('oa_skill_name') or 'VAT rules'}  ({trust})")
         print(f"    {STATUS.get(v['status'], '')} {v['headline']}")
         print(f"       {v['detail']}")
@@ -46,7 +46,7 @@ def run(source: str, oa: OAClient) -> None:
 
 def main(argv: list[str]) -> int:
     oa = OAClient()
-    mode = "LIVE" if oa.live else "MOCK (set OA_MCP_TOKEN + STRIPE_API_KEY to go live)"
+    mode = "LIVE" if oa.live else "MOCK (bundled sample fixture; set OA_MCP_TOKEN + STRIPE_API_KEY for live MCP rules)"
     print(f"Stripe → OpenAccountants · VAT place-of-supply demo  [{mode}]")
     here = os.path.dirname(os.path.abspath(__file__))
     source = argv[1] if len(argv) > 1 else os.path.join(here, "samples", "sales.json")
