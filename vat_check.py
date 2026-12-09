@@ -8,8 +8,8 @@ Covers the cases that matter for a digital/SaaS seller:
   - non-EU customer -> outside EU VAT scope (flag local rules / Stripe Tax gap)
 
 DELIBERATE SIMPLIFICATION (goods distance-selling thresholds, exemptions, etc.
-omitted). Production leans on the full OA skill + an agent step; the named-CPA
-sign-off is what makes the verdict relianceable.
+omitted). Production leans on the full OA skill + an agent step; inspect the live
+skill's approval metadata before relying on outputs.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ def check(facts: dict, oa_skill: dict) -> dict:
     rates = rules.get("standard_rates", {})
     base = {"oa_skill": oa_skill.get("slug"), "oa_skill_name": oa_skill.get("name"),
             "tier": oa_skill.get("tier"), "verifier": oa_skill.get("verifier"),
-            "source": oa_skill.get("source")}
+            "approval": oa_skill.get("approval"), "source": oa_skill.get("source")}
 
     sc, cc = facts["seller_country"], facts["customer_country"]
     charged, rate = facts["tax_charged"], facts["tax_rate"]
@@ -44,9 +44,9 @@ def check(facts: dict, oa_skill: dict) -> dict:
             return {**base, "status": "info", "headline": "Domestic sale — standard rate applies",
                     "detail": "Standard rate not confirmed from the loaded skill.", "action": None}
         if abs(rate - exp) < 0.005:
-            return ok(f"Correct domestic VAT ({exp:.0%})", f"{sc} domestic sale at the verified standard rate {exp:.0%}.")
+            return ok(f"Correct domestic VAT ({exp:.0%})", f"{sc} domestic sale at the loaded standard rate {exp:.0%}.")
         return warn(f"VAT rate looks wrong ({rate:.0%} vs {exp:.0%})",
-                    f"Charged {rate:.0%}; verified {sc} standard rate is {exp:.0%}.")
+                    f"Charged {rate:.0%}; loaded {sc} standard rate is {exp:.0%}.")
 
     # Intra-EU B2B -> reverse charge
     if sc in EU and cc in EU and sc != cc and is_b2b:

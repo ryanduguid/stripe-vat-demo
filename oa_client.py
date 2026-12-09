@@ -4,8 +4,10 @@ JSON-RPC 2.0 to https://www.openaccountants.com/api/mcp. The MCP requires auth o
 tool calls (OA_MCP_TOKEN) for live mode; without one it returns bundled sample
 responses that mirror the live shape so the demo runs end to end.
 
-  - start(intent, jurisdiction)  -> which verified skill governs the question
-  - get_skill(slug)              -> place-of-supply rules + tier + named verifier
+  - start(intent, jurisdiction)  -> which skill governs the question
+  - get_skill(slug)              -> place-of-supply rules, tier, and per-skill approval metadata
+                                    (status: "approved" | "not_yet_approved", label,
+                                    and accountant object when approved)
 """
 
 from __future__ import annotations
@@ -58,9 +60,31 @@ class OAClient:
         return json.loads((result.get("content") or [{}])[0].get("text", "{}"))
 
 
+def format_trust(meta: dict, *, live: bool) -> str:
+    """Format skill attribution, keeping sample fixtures separate from live approval."""
+    if not live:
+        return "bundled sample fixture, not accountant sign-off"
+    tier = meta.get("tier")
+    prefix = f"tier {tier}, " if tier is not None else ""
+    approval = meta.get("approval")
+    if isinstance(approval, dict) and approval.get("status") == "approved":
+        accountant = approval.get("accountant")
+        name = accountant.get("name") if isinstance(accountant, dict) else None
+        name = name.strip() if isinstance(name, str) else ""
+        if name:
+            return f"{prefix}approved by {name}"
+    return f"{prefix}live skill, not yet accountant-approved"
+
+
 # --- Bundled sample responses (mirror live MCP shape) ----------------------
-# Seller is Malta, so the verifier is the real MT jurisdiction lead. Live, every
-# field comes from get_skill.
+# Illustrative fixtures only — mock responses carry no accountant sign-off.
+# Live, every field (including per-skill approval metadata) comes from get_skill.
+
+_SAMPLE_APPROVAL = {
+    "status": "sample_fixture",
+    "label": "bundled sample fixture, not live accountant sign-off",
+    "accountant": None,
+}
 
 _MOCK_START = {
     "MT": {"jurisdiction": "MT", "skills_to_load": ["mt-vat-place-of-supply"],
@@ -73,7 +97,8 @@ _MOCK_SKILL = {
     "mt-vat-place-of-supply": {
         "slug": "mt-vat-place-of-supply",
         "name": "Malta — VAT place of supply (incl. OSS for B2C digital)",
-        "jurisdiction": "MT", "tier": 1, "verifier": "Michael Cutajar, CPA (Malta)",
+        "jurisdiction": "MT", "tier": 1, "verifier": None,
+        "approval": dict(_SAMPLE_APPROVAL),
         "rules": {
             # EU standard VAT rates (illustrative — production reads them from the skill).
             "standard_rates": {"MT": 0.18, "FR": 0.20, "DE": 0.19, "IE": 0.23, "ES": 0.21, "IT": 0.22, "NL": 0.21},
@@ -84,6 +109,7 @@ _MOCK_SKILL = {
     },
     "_DEFAULT": {"slug": "eu-vat-place-of-supply", "name": "EU — VAT place of supply",
                  "jurisdiction": "EU", "tier": 2, "verifier": None,
+                 "approval": dict(_SAMPLE_APPROVAL),
                  "rules": {"standard_rates": {}, "b2b_intra_eu": "reverse_charge",
                            "b2c_digital_intra_eu": "customer_country"},
                  "source": "https://www.openaccountants.com/skills"},
